@@ -1,4 +1,4 @@
-import pandas as pd
+import pandas as pd 
 COLS = ["unit", "cycle", "op1", "op2", "op3"] + [f"s{i}" for i in range(1, 22)]
 
 
@@ -7,9 +7,14 @@ class ReplayStream:
 
     def __init__(self, path: str, unit: int):
         df = pd.read_csv(path, sep=r"\s+", header=None, names=COLS)
-        self._data = df[df["unit"] == unit].reset_index(drop=True)
+
+        if unit is not None:
+            df = df[df["unit"] == unit]
+        self._data = df.reset_index(drop=True)
+
         if self._data.empty:
             raise ValueError(f"Mesin {unit} tidak ada di {path}")
+        
         self._unit = unit
         self._pos = 0
 
@@ -21,6 +26,7 @@ class ReplayStream:
         """Mengembalikan satu baris (pd.Series), atau None kalau data habis."""
         if self._pos >= len(self._data):
             return None
+        
         row = self._data.iloc[self._pos]
         self._pos += 1
         return row

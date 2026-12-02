@@ -3,14 +3,23 @@ from core.components import Component
 
 
 class SensorBasedComponent(Component):
-    SENSORS = []          # diisi subclass
+    SENSORS = []          # subclass
     MAX_Z = 3.0
 
     def __init__(self, name, baseline_path="artifacts/baseline.json"):
+
         super().__init__(name)
-        with open(baseline_path) as f:
-            semua = json.load(f)
-        self._baseline = {s: semua[s] for s in self.SENSORS}
+        try:
+            with open(baseline_path) as f:
+                semua = json.load(f)
+        except FileNotFoundError:
+                raise FileNotFoundError(f"File baseline tidak ditemukan: {baseline_path}")
+        except json.JSONDecodeError:
+                raise ValueError(f"File baseline tidak valid: {baseline_path}")
+        except Exception as e:
+                raise RuntimeError(f"Terjadi kesalahan saat membaca file {baseline_path}: {e}")
+
+        self._baseline = {s: semua[s] for s in self.SENSORS if s in semua}
 
     def _score(self, reading):
         dev = []

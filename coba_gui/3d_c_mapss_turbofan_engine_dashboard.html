@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CMAPSS // 3D Turbofan Predictive Maintenance HUD</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Space Grotesk & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Space Grotesk', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        aero: {
+                            bg: '#06090f',
+                            panel: 'rgba(11, 16, 26, 0.78)',
+                            card: 'rgba(17, 24, 39, 0.85)',
+                            border: 'rgba(148, 163, 184, 0.16)',
+                            normal: '#10b981',
+                            waspada: '#f59e0b',
+                            kritis: '#ef4444',
+                            cyan: '#38bdf8'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(6, 9, 15, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+
+        /* Hide default cursor on desktop pointers for Lando-style custom reticle */
+        @media (hover: hover) and (pointer: fine) {
+            body, button, input, select, a, [role="button"] {
+                cursor: none !important;
+            }
+        }
+
+        /* Lando Norris Inspired Magnetic Reticle Cursor */
+        #custom-cursor-dot {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 6px;
+            height: 6px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%);
+            transition: background-color 0.2s ease, transform 0.15s ease;
+            box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+        }
+
+        #custom-cursor-ring {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 38px;
+            height: 38px;
+            border: 1.5px solid rgba(255, 255, 255, 0.45);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 9998;
+            transform: translate(-50%, -50%);
+            transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                        height 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+                        border-color 0.25s ease,
+                        background-color 0.25s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Corner Reticle Ticks inside Ring */
+        #custom-cursor-ring::before,
+        #custom-cursor-ring::after {
+            content: '';
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-color: currentColor;
+            opacity: 0;
+            transition: opacity 0.2s ease, transform 0.25s ease;
+        }
+        #custom-cursor-ring::before {
+            top: -4px; left: -4px;
+            border-top: 1.5px solid;
+            border-left: 1.5px solid;
+        }
+        #custom-cursor-ring::after {
+            bottom: -4px; right: -4px;
+            border-bottom: 1.5px solid;
+            border-right: 1.5px solid;
+        }
+
+        #custom-cursor-ring.is-hovering {
+            width: 64px;
+            height: 64px;
+            border-width: 1.5px;
+            background-color: rgba(56, 189, 248, 0.06);
+        }
+        #custom-cursor-ring.is-hovering::before,
+        #custom-cursor-ring.is-hovering::after {
+            opacity: 1;
+        }
+
+        #custom-cursor-label {
+            position: fixed;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 9999;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            padding: 3px 8px;
+            border-radius: 4px;
+            background: rgba(6, 9, 15, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #f8fafc;
+            white-space: nowrap;
+            opacity: 0;
+            transform: translate(24px, -50%);
+            transition: opacity 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+            backdrop-filter: blur(6px);
+        }
+
+        #custom-cursor-label.visible {
+            opacity: 1;
+        }
+
+        /* Tactical Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 4px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.25);
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 14px;
+            width: 14px;
+            border-radius: 50%;
+            background: #38bdf8;
+            margin-top: -5px;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Subtle HUD Scanline & Vignette */
+        .hud-vignette {
+            background: radial-gradient(circle at center, transparent 58%, rgba(3, 5, 10, 0.75) 100%);
+            pointer-events: none;
+        }
+
+        /* Telemetry Drawer Animation */
+        .telemetry-window {
+            transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.32s ease;
+        }
+        .telemetry-window.closed {
+            transform: translateX(110%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .telemetry-window.open {
+            transform: translateX(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.45; }
+        }
+        .animate-pulse-slow {
+            animation: pulseGlow 2.2s infinite ease-in-out;
+        }
+    </style>
+
+    <!-- Import Map untuk Three.js & Post-Processing -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body class="bg-aero-bg text-slate-100 font-sans h-screen w-screen overflow-hidden select-none relative">
+
+    <!-- Lando Norris Style Magnetic Reticle Cursor -->
+    <div id="custom-cursor-dot" class="hidden md:block"></div>
+    <div id="custom-cursor-ring" class="hidden md:flex"></div>
+    <div id="custom-cursor-label" class="hidden md:block">[ INSPECT ]</div>
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container" class="absolute inset-0 w-full h-full z-0"></div>
+
+    <!-- Subtle Tactical Vignette -->
+    <div class="hud-vignette absolute inset-0 z-10"></div>
+
+    <!-- Drag & Drop Overlay untuk Upload .gltf / .glb -->
+    <div id="drop-overlay" class="hidden absolute inset-4 rounded-2xl border-2 border-dashed border-sky-400 bg-aero-bg/90 backdrop-blur-md z-50 flex flex-col items-center justify-center pointer-events-none">
+        <div class="w-16 h-16 rounded-2xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 mb-3 animate-bounce">
+            <i data-lucide="cpu" class="w-8 h-8"></i>
+        </div>
+        <p class="text-lg font-bold tracking-wide text-white">LEPASKAN MODEL 3D MESIN (.GLTF / .GLB)</p>
+        <p class="text-xs font-mono text-slate-400 mt-1">Seret file .gltf + .bin + tekstur secara bersamaan untuk pemetaan komponen otomatis</p>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- =====================================================================
+         TOP-LEFT HUD: HEADER PROYEK & RINGKASAN KLASIFIKASI C-MAPSS
+    ====================================================================== -->
+    <header class="fixed top-4 left-4 z-20 flex flex-col gap-2.5 max-w-[calc(100vw-2rem)] sm:max-w-md pointer-events-auto">
+        <div class="bg-aero-panel backdrop-blur-xl border border-aero-border rounded-2xl p-3.5 shadow-2xl">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
+                        <i data-lucide="radar" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-mono uppercase tracking-widest text-sky-400 font-semibold">NASA C-MAPSS // FD001</span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                        </div>
+                        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white leading-tight">TURBOFAN HEALTH MONITOR</h1>
+                    </div>
+                </div>
+
+                <!-- Overall Engine Status Pill -->
+                <div id="overall-status-badge" class="px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-mono text-[11px] font-bold tracking-wider shrink-0">
+                    ALERT: KRITIS
+                </div>
+            </div>
+
+            <!-- Klasifikasi Counter Grid (KRITIS / WASPADA / NORMAL) -->
+            <div class="grid grid-cols-3 gap-2 mt-3 pt-2.5 border-t border-slate-800/80 font-mono">
+                <button data-filter-status="KRITIS" class="status-filter-btn flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 transition group">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                        <span class="text-[10px] text-red-300 font-semibold">KRITIS</span>
+                    </div>
+                    <span id="count-kritis" class="text-xs font-bold text-red-400">0</span>
+                </button>
+
+                <button data-filter-status="WASPADA" class="status-filter-btn flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition group">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span class="text-[10px] text-amber-300 font-semibold">WASPADA</span>
+                    </div>
+                    <span id="count-waspada" class="text-xs font-bold text-amber-400">0</span>
+                </button>
+
+                <button data-filter-status="NORMAL" class="status-filter-btn flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 transition group">
+                    <div class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span class="text-[10px] text-emerald-300 font-semibold">NORMAL</span>
+                    </div>
+                    <span id="count-normal" class="text-xs font-bold text-emerald-400">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         TOP-RIGHT HUD: SIMULASI SIKLUS, EXPLODED VIEW & UPLOAD GLTF
+    ====================================================================== -->
+    <div class="fixed top-4 right-4 z-20 flex flex-col items-end gap-2 pointer-events-auto">
+        <div class="bg-aero-panel backdrop-blur-xl border border-aero-border rounded-2xl p-2.5 shadow-2xl flex flex-wrap items-center gap-2">
+            <!-- Simulasi Siklus Prediksi -->
+            <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/70 rounded-xl px-2.5 py-1.5">
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-sky-400"></i>
+                <select id="cycle-preset" class="bg-transparent text-xs font-mono text-slate-200 focus:outline-none">
+                    <option value="cycle188" class="bg-slate-900">Cycle 188 (HPC Kritis)</option>
+                    <option value="cycle132" class="bg-slate-900">Cycle 132 (Degradasi Awal)</option>
+                    <option value="cycle45" class="bg-slate-900">Cycle 045 (Kondisi Prima)</option>
+                </select>
+            </div>
+
+            <!-- Exploded View Compact Control -->
+            <div class="hidden sm:flex items-center gap-2 bg-slate-900/90 border border-slate-700/70 rounded-xl px-3 py-1.5">
+                <span class="text-[11px] font-mono text-slate-400">EXPLODE</span>
+                <input type="range" id="slider-explode" min="0" max="100" value="0" class="w-20">
+                <span id="explode-val" class="text-[11px] font-mono text-sky-400 w-7 text-right">0%</span>
+            </div>
+
+            <!-- Tombol Upload .glTF / .GLB -->
+            <input type="file" id="file-input" class="hidden" multiple accept=".gltf,.glb,.bin,.png,.jpg,.jpeg,.webp">
+            <button id="btn-upload" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-mono font-semibold transition" title="Muat Model 3D .glTF / .GLB Anda">
+                <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
+                <span class="hidden md:inline">LOAD .GLTF</span>
+            </button>
+
+            <!-- Reset Focus / Exit Isolation Button (Muncul saat komponen diklik) -->
+            <button id="btn-exit-focus" class="hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-mono font-bold transition animate-pulse">
+                <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+                <span>KELUAR FOKUS [ESC]</span>
+            </button>
+        </div>
+
+        <!-- Mobile Explode Bar -->
+        <div class="flex sm:hidden items-center gap-2 bg-aero-panel backdrop-blur-xl border border-aero-border rounded-xl px-3 py-1.5 w-full">
+            <span class="text-[10px] font-mono text-slate-400">EXPLODE VIEW</span>
+            <input type="range" id="slider-explode-mobile" min="0" max="100" value="0" class="flex-1">
+            <span id="explode-val-mobile" class="text-[10px] font-mono text-sky-400">0%</span>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         BOTTOM-LEFT HUD: DAFTAR SUB-SISTEM CEPAT (QUICK NAV PILLS)
+    ====================================================================== -->
+    <div class="fixed bottom-4 left-4 z-20 max-w-[calc(100vw-2rem)] lg:max-w-[calc(100vw-28rem)] pointer-events-auto">
+        <div class="bg-aero-panel backdrop-blur-xl border border-aero-border rounded-2xl p-2 shadow-2xl">
+            <div class="flex items-center justify-between px-2 pb-1.5 text-[10px] font-mono text-slate-400 uppercase tracking-wider">
+                <span>Sub-Sistem Mesin (Klik untuk Fokus & Blur Sekitar)</span>
+                <span id="model-source-label" class="text-sky-400">MODEL: TURBOFAN_FD001</span>
+            </div>
+            <div id="subsystem-pills" class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <!-- Diisi otomatis oleh JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         RIGHT FLOATING TELEMETRY WINDOW (MUNCUL SAAT KOMPONEN DIKLIK)
+    ====================================================================== -->
+    <aside id="telemetry-drawer" class="telemetry-window closed fixed top-20 bottom-4 right-4 w-[calc(100vw-2rem)] sm:w-[390px] z-30 flex flex-col bg-aero-card backdrop-blur-2xl border border-slate-700/80 rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.85)] overflow-hidden">
+        
+        <!-- Top Accent Status Bar -->
+        <div id="drawer-top-bar" class="h-1.5 w-full bg-red-500"></div>
+
+        <!-- Header Telemetry -->
+        <div class="p-4 border-b border-slate-800 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                    <span id="drawer-code" class="text-[11px] font-mono text-sky-400 font-semibold uppercase tracking-wider">MOD-03 // HPC</span>
+                    <span id="drawer-status-badge" class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-red-500/20 text-red-400 border border-red-500/40">KRITIS</span>
+                </div>
+                <h2 id="drawer-title" class="text-lg font-bold text-white leading-snug mt-1 truncate">High-Pressure Compressor</h2>
+            </div>
+
+            <button id="btn-close-drawer" class="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition shrink-0" title="Tutup & Kembalikan Pandangan">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- Scrollable Body -->
+        <div class="flex-1 overflow-y-auto p-4 space-y-4">
+            
+            <!-- Prediksi Remaining Useful Life (RUL) & Confidence -->
+            <div class="grid grid-cols-2 gap-2.5">
+                <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                    <div class="text-[10px] font-mono text-slate-400 uppercase">Prediksi Sisa Umur (RUL)</div>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="drawer-rul" class="text-2xl font-bold font-mono text-red-400">14</span>
+                        <span class="text-xs font-mono text-slate-400">siklus</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+                        <div id="drawer-rul-bar" class="h-full bg-red-500 rounded-full transition-all duration-500" style="width: 12%"></div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3">
+                    <div class="text-[10px] font-mono text-slate-400 uppercase">Keyakinan Model ML</div>
+                    <div class="flex items-baseline gap-1.5 mt-1">
+                        <span id="drawer-conf" class="text-2xl font-bold font-mono text-sky-400">96.4%</span>
+                    </div>
+                    <div class="text-[10px] font-mono text-slate-500 mt-2 truncate">Model: Bi-LSTM + Attention</div>
+                </div>
+            </div>
+
+            <!-- Daftar Sensor Aktif C-MAPSS -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-mono font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="cpu" class="w-3.5 h-3.5 text-sky-400"></i>
+                        Sensor Terkait (C-MAPSS)
+                    </span>
+                    <span id="drawer-sensor-count" class="text-[10px] font-mono text-slate-400">3 Sensor Aktif</span>
+                </div>
+
+                <div id="drawer-sensors-list" class="space-y-2">
+                    <!-- Kartu sensor diisi oleh JS -->
+                </div>
+            </div>
+
+            <!-- Deskripsi & Diagnosa Teknis -->
+            <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 space-y-2">
+                <div class="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider flex items-center gap-1.5">
+                    <i data-lucide="file-text" class="w-3.5 h-3.5 text-amber-400"></i>
+                    Diagnosa & Analisis Komponen
+                </div>
+                <p id="drawer-desc" class="text-xs text-slate-300 leading-relaxed">
+                    Deskripsi kondisi komponen dan anomali sensor akan tampil di sini.
+                </p>
+                <div id="drawer-action-box" class="mt-2 pt-2.5 border-t border-slate-800/80 flex items-start gap-2 text-[11px] font-mono text-amber-300">
+                    <i data-lucide="wrench" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+                    <span id="drawer-action">Rekomendasi tindakan pemeliharaan.</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Footer Drawer -->
+        <div class="p-3 bg-slate-950/80 border-t border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
+            <span>Klik area kosong / ESC untuk reset</span>
+            <button id="btn-drawer-next" class="text-sky-400 hover:text-sky-300 font-semibold flex items-center gap-1">
+                <span>Part Berikutnya</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+        </div>
+    </aside>
+
+    <!-- =====================================================================
+         MAIN THREE.JS & TELEMETRY SCRIPT
+    ====================================================================== -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+        import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
+        import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
+
+        lucide.createIcons();
+
+        // =====================================================================
+        // 1. KONFIGURASI WARNA STATUS & DATASET TELEMETRI C-MAPSS
+        // =====================================================================
+        const STATUS_CONFIG = {
+            NORMAL: {
+                hex: 0x10b981,
+                css: '#10b981',
+                badgeBg: 'bg-emerald-500/20',
+                badgeText: 'text-emerald-400',
+                badgeBorder: 'border-emerald-500/40',
+                barBg: 'bg-emerald-500',
+                label: 'NORMAL'
+            },
+            WASPADA: {
+                hex: 0xf59e0b,
+                css: '#f59e0b',
+                badgeBg: 'bg-amber-500/20',
+                badgeText: 'text-amber-400',
+                badgeBorder: 'border-amber-500/40',
+                barBg: 'bg-amber-500',
+                label: 'WASPADA'
+            },
+            KRITIS: {
+                hex: 0xef4444,
+                css: '#ef4444',
+                badgeBg: 'bg-red-500/20',
+                badgeText: 'text-red-400',
+                badgeBorder: 'border-red-500/40',
+                barBg: 'bg-red-500',
+                label: 'KRITIS'
+            }
+        };
+
+        // Skenario Simulasi Siklus C-MAPSS (Cycle 188, Cycle 132, Cycle 45)
+        const SIMULATION_PROFILES = {
+            cycle188: {
+                overall: 'KRITIS',
+                parts: {
+                    'Intake_Nacelle_Cowl': {
+                        code: 'MOD-01 // INTAKE',
+                        title: 'Intake Nacelle & Aerodynamic Cowl',
+                        status: 'NORMAL',
+                        rul: 165,
+                        confidence: '98.2%',
+                        sensors: [
+                            { id: 'T2', name: 'Total temp at fan inlet', value: '518.67', unit: '°R', pct: 32, trend: [30, 31, 32, 31, 32, 32] },
+                            { id: 'P2', name: 'Pressure at fan inlet', value: '14.62', unit: 'psia', pct: 28, trend: [28, 28, 29, 28, 28, 28] }
+                        ],
+                        desc: 'Struktur saluran masuk udara dalam kondisi aerodinamis optimal. Tidak terdeteksi turbulensi inlet maupun penumpukan es/partikel asing.',
+                        action: 'Pertahankan inspeksi visual rutin setiap 500 siklus penerbangan.'
+                    },
+                    'Fan_Spinner_&_Blades': {
+                        code: 'MOD-02 // FAN',
+                        title: 'Low-Pressure Fan & Nose Spinner',
+                        status: 'NORMAL',
+                        rul: 148,
+                        confidence: '95.8%',
+                        sensors: [
+                            { id: 'Nf', name: 'Physical fan speed', value: '2388.14', unit: 'rpm', pct: 48, trend: [45, 46, 47, 47, 48, 48] },
+                            { id: 'NRf', name: 'Corrected fan speed', value: '2388.12', unit: 'rpm', pct: 47, trend: [45, 45, 46, 47, 47, 47] },
+                            { id: 'BPR', name: 'Bypass Ratio', value: '8.442', unit: 'ratio', pct: 52, trend: [50, 50, 51, 51, 52, 52] }
+                        ],
+                        desc: 'Putaran kipas utama (N1) sinkron dengan permintaan daya dorong. Rasio bypass udara sekunder berada dalam batas toleransi pabrikan.',
+                        action: 'Tidak diperlukan tindakan korektif. Lanjutkan pemantauan getaran.'
+                    },
+                    'LPC_Booster_Stage': {
+                        code: 'MOD-03 // LPC',
+                        title: 'Low-Pressure Compressor (LPC)',
+                        status: 'WASPADA',
+                        rul: 58,
+                        confidence: '91.4%',
+                        sensors: [
+                            { id: 'T24', name: 'Total temp at LPC outlet', value: '642.85', unit: '°R', pct: 74, trend: [58, 61, 65, 68, 71, 74] },
+                            { id: 'P15', name: 'Total pressure in bypass-duct', value: '21.61', unit: 'psia', pct: 66, trend: [60, 61, 63, 64, 65, 66] }
+                        ],
+                        desc: 'Terdeteksi kenaikan suhu keluaran LPC (T24) sebesar +1.8% di atas baseline normal akibat keausan mikro pada ujung bilah kompresor tahap awal.',
+                        action: 'Jadwalkan borescope inspection pada bilah stator LPC dalam 30 siklus ke depan.'
+                    },
+                    'HPC_Core_Compressor': {
+                        code: 'MOD-04 // HPC',
+                        title: 'High-Pressure Compressor (HPC)',
+                        status: 'KRITIS',
+                        rul: 14,
+                        confidence: '97.6%',
+                        sensors: [
+                            { id: 'T30', name: 'Total temp at HPC outlet', value: '1604.9', unit: '°R', pct: 94, trend: [72, 77, 82, 87, 91, 94] },
+                            { id: 'P30', name: 'Total pressure at HPC outlet', value: '550.85', unit: 'psia', pct: 89, trend: [96, 94, 93, 91, 90, 89] },
+                            { id: 'Ps30', name: 'Static pressure at HPC outlet', value: '48.12', unit: 'psia', pct: 92, trend: [74, 79, 83, 87, 90, 92] },
+                            { id: 'Nc', name: 'Physical core speed', value: '9068.4', unit: 'rpm', pct: 91, trend: [78, 81, 84, 87, 89, 91] }
+                        ],
+                        desc: 'DEGRADASI KRITIS: Penurunan efisiensi kompresi tekanan tinggi memicu lonjakan temperatur T30 dan kompensasi kecepatan poros inti (Nc). Risiko compressor stall meningkat.',
+                        action: 'SEGERA LAKUKAN GROUNDING & OVERHAUL HPC. Sisa umur pakai < 15 siklus.'
+                    },
+                    'Annular_Combustor': {
+                        code: 'MOD-05 // CMB',
+                        title: 'Annular Combustion Chamber',
+                        status: 'WASPADA',
+                        rul: 46,
+                        confidence: '89.7%',
+                        sensors: [
+                            { id: 'phi', name: 'Ratio of fuel flow to Ps30', value: '521.48', unit: 'pps/psi', pct: 78, trend: [64, 67, 70, 73, 76, 78] },
+                            { id: 'W31', name: 'HPT coolant bleed', value: '38.82', unit: 'lbm/s', pct: 72, trend: [82, 80, 78, 76, 74, 72] }
+                        ],
+                        desc: 'Rasio aliran bahan bakar (phi) meningkat untuk mempertahankan daya dorong akibat penurunan tekanan suplai dari modul HPC.',
+                        action: 'Kalibrasi injektor bahan bakar dan periksa liner ruang bakar setelah perbaikan HPC.'
+                    },
+                    'HPT_Turbine_Stage': {
+                        code: 'MOD-06 // HPT',
+                        title: 'High-Pressure Turbine (HPT)',
+                        status: 'KRITIS',
+                        rul: 19,
+                        confidence: '94.9%',
+                        sensors: [
+                            { id: 'T50', name: 'Total temp at LPT outlet (EGT)', value: '1426.3', unit: '°R', pct: 91, trend: [70, 75, 80, 84, 88, 91] },
+                            { id: 'htBleed', name: 'Bleed Enthalpy', value: '396.0', unit: 'BTU/lb', pct: 88, trend: [72, 76, 80, 83, 86, 88] }
+                        ],
+                        desc: 'Paparan gas panas berlebih dari ruang bakar menyebabkan erosi termal pada sudu turbin tekanan tinggi serta penurunan efektivitas saluran pendingin.',
+                        action: 'Ganti bilah rotor HPT tahap-1 dan periksa lapisan thermal barrier coating.'
+                    },
+                    'LPT_&_Exhaust_Nozzle': {
+                        code: 'MOD-07 // LPT-EXH',
+                        title: 'Low-Pressure Turbine & Exhaust Nozzle',
+                        status: 'NORMAL',
+                        rul: 132,
+                        confidence: '93.5%',
+                        sensors: [
+                            { id: 'W32', name: 'LPT coolant bleed', value: '23.31', unit: 'lbm/s', pct: 44, trend: [46, 46, 45, 45, 44, 44] },
+                            { id: 'epr', name: 'Engine pressure ratio', value: '1.30', unit: 'P50/P2', pct: 38, trend: [38, 38, 38, 38, 38, 38] }
+                        ],
+                        desc: 'Ekspansi gas buang melalui turbin tekanan rendah dan nosel pembuangan berlangsung stabil tanpa deformasi struktural.',
+                        action: 'Lanjutkan operasi standar sesuai jadwal perawatan berkala.'
+                    }
+                }
+            },
+            cycle132: {
+                overall: 'WASPADA',
+                parts: {
+                    'Intake_Nacelle_Cowl': { status: 'NORMAL', rul: 195, confidence: '98.8%' },
+                    'Fan_Spinner_&_Blades': { status: 'NORMAL', rul: 180, confidence: '97.1%' },
+                    'LPC_Booster_Stage': { status: 'NORMAL', rul: 154, confidence: '94.2%' },
+                    'HPC_Core_Compressor': { status: 'WASPADA', rul: 64, confidence: '92.0%' },
+                    'Annular_Combustor': { status: 'WASPADA', rul: 72, confidence: '90.5%' },
+                    'HPT_Turbine_Stage': { status: 'NORMAL', rul: 140, confidence: '93.8%' },
+                    'LPT_&_Exhaust_Nozzle': { status: 'NORMAL', rul: 175, confidence: '96.0%' }
+                }
+            },
+            cycle45: {
+                overall: 'NORMAL',
+                parts: {
+                    'Intake_Nacelle_Cowl': { status: 'NORMAL', rul: 240, confidence: '99.4%' },
+                    'Fan_Spinner_&_Blades': { status: 'NORMAL', rul: 235, confidence: '99.1%' },
+                    'LPC_Booster_Stage': { status: 'NORMAL', rul: 228, confidence: '98.5%' },
+                    'HPC_Core_Compressor': { status: 'NORMAL', rul: 220, confidence: '98.2%' },
+                    'Annular_Combustor': { status: 'NORMAL', rul: 225, confidence: '98.7%' },
+                    'HPT_Turbine_Stage': { status: 'NORMAL', rul: 218, confidence: '97.9%' },
+                    'LPT_&_Exhaust_Nozzle': { status: 'NORMAL', rul: 238, confidence: '99.0%' }
+                }
+            }
+        };
+
+        // =====================================================================
+        // 2. STATE GLOBAL APLIKASI
+        // =====================================================================
+        const state = {
+            scene: null,
+            camera: null,
+            renderer: null,
+            controls: null,
+            composer: null,         // Post-processing composer untuk background blur
+            hBlurPass: null,
+            vBlurPass: null,
+            engineGroup: null,
+            components: [],         // Daftar grup komponen utama (masing-masing punya meshes & telemetry)
+            allMeshes: [],          // Flat array semua mesh untuk raycasting
+            rotatingParts: [],      // Bagian kipas/turbin yang berputar halus
+            hoveredComp: null,      // Komponen yang sedang di-hover kursor
+            focusedComp: null,      // Komponen yang sedang diklik (Fokus + Blur sekitar)
+            currentPreset: 'cycle188',
+            explodeFactor: 0,
+            defaultCamPos: new THREE.Vector3(11.5, 4.8, 12.5),
+            defaultTarget: new THREE.Vector3(0, 0, 0),
+            camAnim: {
+                active: false,
+                targetPos: new THREE.Vector3(),
+                targetLookAt: new THREE.Vector3()
+            }
+        };
+
+        // =====================================================================
+        // 3. INISIALISASI THREE.JS & DUAL-PASS SURROUNDING BLUR
+        // =====================================================================
+        function initThree() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene
+            state.scene = new THREE.Scene();
+            state.scene.background = new THREE.Color('#06090f');
+            state.scene.fog = new THREE.FogExp2('#06090f', 0.018);
+
+            // Camera
+            state.camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 2000);
+            state.camera.position.copy(state.defaultCamPos);
+
+            // Renderer
+            state.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            state.renderer.setSize(container.clientWidth, container.clientHeight);
+            state.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            state.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            state.renderer.toneMappingExposure = 1.15;
+            state.renderer.autoClear = false; // Penting untuk dual-pass sharp foreground rendering!
+            container.appendChild(state.renderer.domElement);
+
+            // Studio Environment PBR Reflections
+            const pmremGenerator = new THREE.PMREMGenerator(state.renderer);
+            state.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+
+            // Pencahayaan Taktis Aerospace
+            const ambient = new THREE.AmbientLight(0x94a3b8, 0.45);
+            state.scene.add(ambient);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+            keyLight.position.set(12, 18, 15);
+            state.scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+            rimLight.position.set(-15, 6, -12);
+            state.scene.add(rimLight);
+
+            const warmBottomLight = new THREE.DirectionalLight(0xf59e0b, 0.35);
+            warmBottomLight.position.set(0, -10, 5);
+            state.scene.add(warmBottomLight);
+
+            // Grid Lantai Taktis Halus
+            const gridHelper = new THREE.GridHelper(48, 48, 0x1e293b, 0x0f172a);
+            gridHelper.position.y = -3.4;
+            state.scene.add(gridHelper);
+
+            // OrbitControls
+            state.controls = new OrbitControls(state.camera, state.renderer.domElement);
+            state.controls.enableDamping = true;
+            state.controls.dampingFactor = 0.06;
+            state.controls.minDistance = 3.5;
+            state.controls.maxDistance = 45;
+
+            // Setup EffectComposer untuk Gaussian Blur pada objek latar saat mode Fokus aktif
+            setupPostProcessing(container.clientWidth, container.clientHeight);
+
+            window.addEventListener('resize', onWindowResize);
+            setupRaycasting(container);
+        }
+
+        function setupPostProcessing(width, height) {
+            state.composer = new EffectComposer(state.renderer);
+
+            const renderPass = new RenderPass(state.scene, state.camera);
+            state.composer.addPass(renderPass);
+
+            state.hBlurPass = new ShaderPass(HorizontalBlurShader);
+            state.vBlurPass = new ShaderPass(VerticalBlurShader);
+
+            // Nilai awal blur (akan dinaikkan saat komponen diklik)
+            state.hBlurPass.uniforms.h.value = 3.2 / width;
+            state.vBlurPass.uniforms.v.value = 3.2 / height;
+
+            state.composer.addPass(state.hBlurPass);
+            state.composer.addPass(state.vBlurPass);
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('canvas-container');
+            if (!container) return;
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            state.camera.aspect = w / h;
+            state.camera.updateProjectionMatrix();
+            state.renderer.setSize(w, h);
+            state.composer.setSize(w, h);
+
+            if (state.hBlurPass && state.vBlurPass) {
+                state.hBlurPass.uniforms.h.value = 3.2 / w;
+                state.vBlurPass.uniforms.v.value = 3.2 / h;
+            }
+        }
+
+        // =====================================================================
+        // 4. PEMBANGUNAN MODEL 3D TURBOFAN JET ENGINE (MULTI-KOMPONEN)
+        // =====================================================================
+        function buildTurbofanEngine() {
+            clearEngineScene();
+            document.getElementById('model-source-label').textContent = 'MODEL: TURBOFAN_FD001';
+
+            const root = new THREE.Group();
+            root.name = 'Turbofan_Engine_FD001';
+            state.engineGroup = root;
+            state.scene.add(root);
+
+            // Material Dasar Metalik Presisi
+            const matTitanium = () => new THREE.MeshStandardMaterial({
+                color: 0x64748b, metalness: 0.85, roughness: 0.28, side: THREE.DoubleSide
+            });
+            const matDarkAlloy = () => new THREE.MeshStandardMaterial({
+                color: 0x334155, metalness: 0.78, roughness: 0.38, side: THREE.DoubleSide
+            });
+            const matChromeBlade = () => new THREE.MeshStandardMaterial({
+                color: 0x94a3b8, metalness: 0.92, roughness: 0.18, side: THREE.DoubleSide
+            });
+            const matCopperCombustor = () => new THREE.MeshStandardMaterial({
+                color: 0x78350f, metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide
+            });
+
+            // 1. INTAKE NACELLE COWL (Z = -4.6)
+            const intakeGroup = new THREE.Group();
+            intakeGroup.name = 'Intake_Nacelle_Cowl';
+            const outerCowl = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.65, 2.85, 2.4, 48, 1, true),
+                matDarkAlloy()
+            );
+            outerCowl.rotation.x = Math.PI / 2;
+            const innerLip = new THREE.Mesh(
+                new THREE.TorusGeometry(2.65, 0.18, 20, 48),
+                matChromeBlade()
+            );
+            innerLip.position.z = -1.2;
+            intakeGroup.add(outerCowl, innerLip);
+            intakeGroup.position.z = -4.6;
+            registerComponent(intakeGroup, -4.6, -2.6);
+
+            // 2. FAN SPINNER & BLADES (Z = -3.1)
+            const fanGroup = new THREE.Group();
+            fanGroup.name = 'Fan_Spinner_&_Blades';
+            const rotorHub = new THREE.Group();
+            const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.5, 32), matDarkAlloy());
+            spinner.rotation.x = -Math.PI / 2;
+            spinner.position.z = -0.85;
+            rotorHub.add(spinner);
+
+            // 22 Bilah Kipas Utama (Fan Blades)
+            const bladeGeom = new THREE.BoxGeometry(0.08, 1.85, 0.42);
+            for (let i = 0; i < 22; i++) {
+                const angle = (i / 22) * Math.PI * 2;
+                const bladePivot = new THREE.Group();
+                bladePivot.rotation.z = angle;
+                const blade = new THREE.Mesh(bladeGeom, matChromeBlade());
+                blade.position.y = 1.55;
+                blade.rotation.y = 0.48; // Sudut pitch aerodinamis
+                bladePivot.add(blade);
+                rotorHub.add(bladePivot);
+            }
+            fanGroup.add(rotorHub);
+            state.rotatingParts.push({ obj: rotorHub, speed: 0.035 });
+            fanGroup.position.z = -3.1;
+            registerComponent(fanGroup, -3.1, -1.6);
+
+            // 3. LOW-PRESSURE COMPRESSOR / LPC (Z = -1.6)
+            const lpcGroup = new THREE.Group();
+            lpcGroup.name = 'LPC_Booster_Stage';
+            const lpcCasing = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.05, 2.35, 1.4, 40, 1, true),
+                matTitanium()
+            );
+            lpcCasing.rotation.x = Math.PI / 2;
+            lpcGroup.add(lpcCasing);
+
+            const lpcRotor = new THREE.Group();
+            for (let stage = 0; stage < 3; stage++) {
+                const zOff = -0.4 + stage * 0.4;
+                const radius = 1.95 - stage * 0.12;
+                const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.25, 24), matDarkAlloy());
+                ring.rotation.x = Math.PI / 2;
+                ring.position.z = zOff;
+                lpcRotor.add(ring);
+
+                for (let b = 0; b < 18; b++) {
+                    const ang = (b / 18) * Math.PI * 2;
+                    const p = new THREE.Group();
+                    p.rotation.z = ang;
+                    p.position.z = zOff;
+                    const vane = new THREE.Mesh(new THREE.BoxGeometry(0.05, radius - 0.8, 0.22), matChromeBlade());
+                    vane.position.y = 0.85 + (radius - 0.85) / 2;
+                    vane.rotation.y = 0.4;
+                    p.add(vane);
+                    lpcRotor.add(p);
+                }
+            }
+            lpcGroup.add(lpcRotor);
+            state.rotatingParts.push({ obj: lpcRotor, speed: 0.045 });
+            lpcGroup.position.z = -1.6;
+            registerComponent(lpcGroup, -1.6, -0.7);
+
+            // 4. HIGH-PRESSURE COMPRESSOR / HPC (Z = 0.0)
+            const hpcGroup = new THREE.Group();
+            hpcGroup.name = 'HPC_Core_Compressor';
+            const hpcDrum = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.45, 1.78, 1.8, 36),
+                matTitanium()
+            );
+            hpcDrum.rotation.x = Math.PI / 2;
+            hpcGroup.add(hpcDrum);
+
+            // Cincin stator & rusuk pendingin tekanan tinggi
+            for (let r = 0; r < 6; r++) {
+                const zPos = -0.72 + r * 0.28;
+                const rad = 1.76 - r * 0.05;
+                const rib = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.055, 12, 36), matChromeBlade());
+                rib.position.z = zPos;
+                hpcGroup.add(rib);
+            }
+            hpcGroup.position.z = 0.0;
+            registerComponent(hpcGroup, 0.0, 0.0);
+
+            // 5. ANNULAR COMBUSTOR CHAMBER (Z = 1.65)
+            const combGroup = new THREE.Group();
+            combGroup.name = 'Annular_Combustor';
+            const combLiner = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.62, 1.52, 1.4, 36),
+                matCopperCombustor()
+            );
+            combLiner.rotation.x = Math.PI / 2;
+            combGroup.add(combLiner);
+
+            // 12 Nozel Injektor Bahan Bakar melingkar
+            for (let n = 0; n < 12; n++) {
+                const ang = (n / 12) * Math.PI * 2;
+                const injector = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.45, 12), matChromeBlade());
+                injector.position.set(Math.cos(ang) * 1.58, Math.sin(ang) * 1.58, -0.2);
+                injector.rotation.z = ang + Math.PI / 2;
+                combGroup.add(injector);
+            }
+            combGroup.position.z = 1.65;
+            registerComponent(combGroup, 1.65, 0.85);
+
+            // 6. HIGH-PRESSURE TURBINE / HPT (Z = 2.95)
+            const hptGroup = new THREE.Group();
+            hptGroup.name = 'HPT_Turbine_Stage';
+            const hptShroud = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.75, 1.62, 1.0, 36, 1, true),
+                matDarkAlloy()
+            );
+            hptShroud.rotation.x = Math.PI / 2;
+            hptGroup.add(hptShroud);
+
+            const hptRotor = new THREE.Group();
+            const hptDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.35, 28), matTitanium());
+            hptDisc.rotation.x = Math.PI / 2;
+            hptRotor.add(hptDisc);
+
+            for (let b = 0; b < 24; b++) {
+                const ang = (b / 24) * Math.PI * 2;
+                const p = new THREE.Group();
+                p.rotation.z = ang;
+                const tBlade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 0.28), matChromeBlade());
+                tBlade.position.y = 1.25;
+                tBlade.rotation.y = -0.45;
+                p.add(tBlade);
+                hptRotor.add(p);
+            }
+            hptGroup.add(hptRotor);
+            state.rotatingParts.push({ obj: hptRotor, speed: -0.06 });
+            hptGroup.position.z = 2.95;
+            registerComponent(hptGroup, 2.95, 1.7);
+
+            // 7. LOW-PRESSURE TURBINE & EXHAUST NOZZLE (Z = 4.65)
+            const lptGroup = new THREE.Group();
+            lptGroup.name = 'LPT_&_Exhaust_Nozzle';
+            const exhaustCone = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.35, 2.05, 2.3, 40, 1, true),
+                matTitanium()
+            );
+            exhaustCone.rotation.x = Math.PI / 2;
+            const tailPlug = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.2, 32), matDarkAlloy());
+            tailPlug.rotation.x = Math.PI / 2;
+            tailPlug.position.z = 0.2;
+            lptGroup.add(exhaustCone, tailPlug);
+            lptGroup.position.z = 4.65;
+            registerComponent(lptGroup, 4.65, 2.7);
+
+            root.add(intakeGroup, fanGroup, lpcGroup, hpcGroup, combGroup, hptGroup, lptGroup);
+
+            // Terapkan warna & status berdasarkan preset simulasi aktif
+            applySimulationPreset(state.currentPreset);
+            buildSubsystemPills();
+        }
+
+        function clearEngineScene() {
+            if (state.engineGroup) {
+                state.scene.remove(state.engineGroup);
+            }
+            state.components = [];
+            state.allMeshes = [];
+            state.rotatingParts = [];
+            state.hoveredComp = null;
+            state.focusedComp = null;
+            exitFocusMode(false);
+        }
+
+        function registerComponent(group, baseZ, explodeOffset) {
+            const compData = {
+                name: group.name,
+                group: group,
+                basePos: group.position.clone(),
+                explodeDir: new THREE.Vector3(0, 0, explodeOffset),
+                meshes: [],
+                edgeLines: [],
+                status: 'NORMAL',
+                telemetry: null
+            };
+
+            group.traverse((child) => {
+                if (child.isMesh) {
+                    child.userData.component = compData;
+                    compData.meshes.push(child);
+                    state.allMeshes.push(child);
+
+                    // Tambahkan garis tepi CAD halus (EdgesGeometry) untuk efek masking hover
+                    const edges = new THREE.EdgesGeometry(child.geometry, 28);
+                    const lineMat = new THREE.LineBasicMaterial({
+                        color: 0x38bdf8,
+                        transparent: true,
+                        opacity: 0.14
+                    });
+                    const lineSeg = new THREE.LineSegments(edges, lineMat);
+                    child.add(lineSeg);
+                    compData.edgeLines.push(lineSeg);
+                }
+            });
+
+            state.components.push(compData);
+        }
+
+        // =====================================================================
+        // 5. LOADER FILE .GLTF / .GLB KUSTOM (MULTI-FILE SUPPORT)
+        // =====================================================================
+        function handleCustomGLTF(fileList) {
+            const files = Array.from(fileList);
+            if (files.length === 0) return;
+
+            const rootFile = files.find(f => f.name.toLowerCase().endsWith('.gltf') || f.name.toLowerCase().endsWith('.glb'));
+            if (!rootFile) {
+                showToast('Pilih file berformat .gltf atau .glb!', 'error');
+                return;
+            }
+
+            const blobURLs = {};
+            files.forEach(f => { blobURLs[f.name] = URL.createObjectURL(f); });
+
+            const manager = new THREE.LoadingManager();
+            manager.setURLModifier((url) => {
+                const cleanName = decodeURIComponent(url.split('/').pop().split('\\').pop());
+                return blobURLs[cleanName] || url;
+            });
+
+            const loader = new GLTFLoader(manager);
+            loader.load(
+                blobURLs[rootFile.name],
+                (gltf) => {
+                    clearEngineScene();
+                    document.getElementById('model-source-label').textContent = `FILE: ${rootFile.name.toUpperCase()}`;
+
+                    const root = gltf.scene;
+                    state.engineGroup = root;
+                    state.scene.add(root);
+
+                    // Pusatkan & skalakan model kustom agar pas di layar
+                    const box = new THREE.Box3().setFromObject(root);
+                    const size = box.getSize(new THREE.Vector3());
+                    const center = box.getCenter(new THREE.Vector3());
+                    const maxDim = Math.max(size.x, size.y, size.z) || 1;
+                    const scale = 9.5 / maxDim;
+
+                    root.scale.setScalar(scale);
+                    root.position.sub(center.multiplyScalar(scale));
+                    root.updateMatrixWorld(true);
+
+                    // Petakan setiap mesh/komponen glTF ke status C-MAPSS
+                    const statuses = ['NORMAL', 'NORMAL', 'WASPADA', 'KRITIS', 'NORMAL', 'WASPADA'];
+                    let idx = 0;
+
+                    root.traverse((child) => {
+                        if (child.isMesh) {
+                            idx++;
+                            const partName = child.name || `Component_Part_${String(idx).padStart(2, '0')}`;
+                            child.name = partName;
+
+                            if (child.material) {
+                                child.material = child.material.clone();
+                                child.material.side = THREE.DoubleSide;
+                            }
+
+                            // Hitung arah explode radial dari pusat model
+                            const mBox = new THREE.Box3().setFromObject(child);
+                            const mCenter = mBox.getCenter(new THREE.Vector3());
+                            const dir = mCenter.lengthSq() > 0.001 ? mCenter.normalize().multiplyScalar(2.2) : new THREE.Vector3(0, 1.5, 0);
+
+                            const compData = {
+                                name: partName,
+                                group: child,
+                                basePos: child.position.clone(),
+                                explodeDir: dir,
+                                meshes: [child],
+                                edgeLines: [],
+                                status: statuses[idx % statuses.length],
+                                telemetry: generateFallbackTelemetry(partName, idx, statuses[idx % statuses.length])
+                            };
+
+                            child.userData.component = compData;
+                            state.allMeshes.push(child);
+
+                            const edges = new THREE.EdgesGeometry(child.geometry, 30);
+                            const lineSeg = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({
+                                color: STATUS_CONFIG[compData.status].hex,
+                                transparent: true,
+                                opacity: 0.2
+                            }));
+                            child.add(lineSeg);
+                            compData.edgeLines.push(lineSeg);
+
+                            state.components.push(compData);
+                        }
+                    });
+
+                    updateStatusCounters();
+                    buildSubsystemPills();
+                    resetCameraView();
+                    showToast(`Model "${rootFile.name}" dimuat (${state.components.length} komponen terdeteksi).`, 'success');
+                    Object.values(blobURLs).forEach(u => URL.revokeObjectURL(u));
+                },
+                undefined,
+                (err) => {
+                    console.error(err);
+                    showToast('Gagal memuat glTF. Pastikan file .bin ikut dipilih bersamaan.', 'error');
+                    Object.values(blobURLs).forEach(u => URL.revokeObjectURL(u));
+                }
+            );
+        }
+
+        function generateFallbackTelemetry(name, idx, status) {
+            const isCrit = status === 'KRITIS';
+            const isWarn = status === 'WASPADA';
+            return {
+                code: `PART-${String(idx).padStart(2, '0')} // GLTF`,
+                title: name.replace(/_/g, ' '),
+                status: status,
+                rul: isCrit ? 16 : (isWarn ? 54 : 185),
+                confidence: '94.2%',
+                sensors: [
+                    { id: 'T30', name: 'Thermal Sensor Node', value: isCrit ? '1598.4' : (isWarn ? '1480.2' : '1365.0'), unit: '°R', pct: isCrit ? 92 : (isWarn ? 71 : 42), trend: [40, 52, 63, 74, 85, isCrit ? 92 : 71] },
+                    { id: 'P30', name: 'Pressure Transducer', value: isCrit ? '548.1' : '512.4', unit: 'psia', pct: isCrit ? 88 : 49, trend: [45, 50, 58, 69, 79, isCrit ? 88 : 49] }
+                ],
+                desc: isCrit
+                    ? `Anomali terdeteksi pada komponen ${name}. Pola degradasi sensor menunjukkan penurunan sisa umur pakai secara signifikan.`
+                    : isWarn
+                    ? `Terjadi pergeseran tren suhu operasional pada ${name}. Disarankan pemantauan lebih rapat pada siklus berikutnya.`
+                    : `Komponen ${name} beroperasi stabil dalam rentang parameter normal.`,
+                action: isCrit ? 'Segera lakukan inspeksi mendalam dan penggantian komponen.' : 'Lanjutkan pemantauan telemetri standar.'
+            };
+        }
+
+        // =====================================================================
+        // 6. PENERAPAN SIMULASI SIKLUS & UPDATE VISUAL MATERIAL
+        // =====================================================================
+        function applySimulationPreset(presetKey) {
+            state.currentPreset = presetKey;
+            const baseProfile = SIMULATION_PROFILES.cycle188;
+            const activeProfile = SIMULATION_PROFILES[presetKey] || baseProfile;
+
+            state.components.forEach((comp) => {
+                const basePart = baseProfile.parts[comp.name];
+                const overridePart = activeProfile.parts[comp.name];
+
+                if (basePart && overridePart) {
+                    const status = overridePart.status;
+                    comp.status = status;
+
+                    // Sesuaikan nilai sensor jika siklus berubah menjadi lebih sehat
+                    const mult = status === 'NORMAL' ? 0.55 : (status === 'WASPADA' ? 0.8 : 1.0);
+                    const adjustedSensors = basePart.sensors.map(s => ({
+                        ...s,
+                        pct: Math.round(s.pct * mult),
+                        trend: s.trend.map(v => Math.round(v * mult))
+                    }));
+
+                    comp.telemetry = {
+                        ...basePart,
+                        status: status,
+                        rul: overridePart.rul,
+                        confidence: overridePart.confidence,
+                        sensors: adjustedSensors,
+                        desc: status === 'NORMAL'
+                            ? `Subsistem ${basePart.title} bekerja pada efisiensi puncak. Seluruh pembacaan sensor berada dalam koridor operasi aman.`
+                            : basePart.desc,
+                        action: status === 'NORMAL'
+                            ? 'Tidak diperlukan intervensi pemeliharaan. Lanjutkan operasi normal.'
+                            : basePart.action
+                    };
+                }
+
+                updateComponentVisualState(comp);
+            });
+
+            updateStatusCounters();
+            buildSubsystemPills();
+
+            if (state.focusedComp) {
+                openTelemetryDrawer(state.focusedComp);
+            }
+        }
+
+        function updateComponentVisualState(comp) {
+            const cfg = STATUS_CONFIG[comp.status] || STATUS_CONFIG.NORMAL;
+            const isHovered = state.hoveredComp === comp;
+            const isFocused = state.focusedComp === comp;
+            const hasOtherFocus = state.focusedComp !== null && !isFocused;
+
+            comp.meshes.forEach((mesh) => {
+                const mat = mesh.material;
+                if (!mat) return;
+
+                if (isFocused) {
+                    mat.transparent = false;
+                    mat.opacity = 1.0;
+                    if (mat.emissive) {
+                        mat.emissive.setHex(cfg.hex);
+                        mat.emissiveIntensity = 0.42;
+                    }
+                } else if (isHovered) {
+                    mat.transparent = false;
+                    mat.opacity = 1.0;
+                    if (mat.emissive) {
+                        mat.emissive.setHex(cfg.hex);
+                        mat.emissiveIntensity = 0.55;
+                    }
+                } else if (hasOtherFocus) {
+                    // Redupkan komponen lain saat salah satu komponen diklik fokus
+                    mat.transparent = true;
+                    mat.opacity = 0.25;
+                    if (mat.emissive) {
+                        mat.emissive.setHex(0x000000);
+                        mat.emissiveIntensity = 0;
+                    }
+                } else {
+                    // Kondisi idle: beri tint halus pada komponen KRITIS / WASPADA agar langsung terbaca
+                    mat.transparent = false;
+                    mat.opacity = 1.0;
+                    if (mat.emissive) {
+                        if (comp.status === 'KRITIS') {
+                            mat.emissive.setHex(cfg.hex);
+                            mat.emissiveIntensity = 0.24;
+                        } else if (comp.status === 'WASPADA') {
+                            mat.emissive.setHex(cfg.hex);
+                            mat.emissiveIntensity = 0.12;
+                        } else {
+                            mat.emissive.setHex(0x000000);
+                            mat.emissiveIntensity = 0;
+                        }
+                    }
+                }
+            });
+
+            // Atur garis tepi CAD (Masking Edge Outline)
+            comp.edgeLines.forEach((line) => {
+                line.material.color.setHex(cfg.hex);
+                if (isHovered || isFocused) {
+                    line.material.opacity = 0.95;
+                } else if (hasOtherFocus) {
+                    line.material.opacity = 0.05;
+                } else {
+                    line.material.opacity = comp.status === 'NORMAL' ? 0.14 : 0.45;
+                }
+            });
+        }
+
+        function updateStatusCounters() {
+            let kritis = 0, waspada = 0, normal = 0;
+            state.components.forEach(c => {
+                if (c.status === 'KRITIS') kritis++;
+                else if (c.status === 'WASPADA') waspada++;
+                else normal++;
+            });
+
+            document.getElementById('count-kritis').textContent = kritis;
+            document.getElementById('count-waspada').textContent = waspada;
+            document.getElementById('count-normal').textContent = normal;
+
+            const overallBadge = document.getElementById('overall-status-badge');
+            if (kritis > 0) {
+                overallBadge.textContent = 'ALERT: KRITIS';
+                overallBadge.className = 'px-2.5 py-1 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400 font-mono text-[11px] font-bold tracking-wider shrink-0';
+            } else if (waspada > 0) {
+                overallBadge.textContent = 'STATUS: WASPADA';
+                overallBadge.className = 'px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono text-[11px] font-bold tracking-wider shrink-0';
+            } else {
+                overallBadge.textContent = 'STATUS: NORMAL';
+                overallBadge.className = 'px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-mono text-[11px] font-bold tracking-wider shrink-0';
+            }
+        }
+
+        function buildSubsystemPills() {
+            const container = document.getElementById('subsystem-pills');
+            container.innerHTML = '';
+
+            state.components.forEach((comp) => {
+                const cfg = STATUS_CONFIG[comp.status] || STATUS_CONFIG.NORMAL;
+                const isSelected = state.focusedComp === comp;
+
+                const btn = document.createElement('button');
+                btn.className = `flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono whitespace-nowrap transition ${
+                    isSelected
+                        ? 'bg-sky-500/25 border-sky-400 text-white shadow-lg'
+                        : 'bg-slate-900/80 hover:bg-slate-800 border-slate-700/70 text-slate-300'
+                }`;
+
+                const shortLabel = comp.telemetry ? comp.telemetry.code.split('//')[1]?.trim() || comp.name : comp.name;
+                btn.innerHTML = `
+                    <span class="w-2 h-2 rounded-full" style="background-color: ${cfg.css}; box-shadow: 0 0 8px ${cfg.css}"></span>
+                    <span>${shortLabel}</span>
+                `;
+
+                btn.addEventListener('mouseenter', () => setHoveredComponent(comp));
+                btn.addEventListener('mouseleave', () => setHoveredComponent(null));
+                btn.addEventListener('click', () => focusOnComponent(comp));
+
+                container.appendChild(btn);
+            });
+        }
+
+        // =====================================================================
+        // 7. RAYCASTING HOVER MASKING & CLICK-TO-FOCUS BLUR SEKITAR
+        // =====================================================================
+        function setupRaycasting(container) {
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            let pointerDownPos = { x: 0, y: 0 };
+
+            container.addEventListener('pointermove', (e) => {
+                const rect = container.getBoundingClientRect();
+                pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+                raycaster.setFromCamera(pointer, state.camera);
+                const hits = raycaster.intersectObjects(state.allMeshes, false);
+
+                if (hits.length > 0) {
+                    const hitComp = hits[0].object.userData.component;
+                    setHoveredComponent(hitComp || null);
+                } else {
+                    setHoveredComponent(null);
+                }
+            });
+
+            container.addEventListener('pointerdown', (e) => {
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+            });
+
+            container.addEventListener('pointerup', (e) => {
+                const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+                if (moveDist > 5) return; // Abaikan jika drag orbit kamera
+
+                if (state.hoveredComp) {
+                    focusOnComponent(state.hoveredComp);
+                } else if (state.focusedComp) {
+                    exitFocusMode(true);
+                }
+            });
+        }
+
+        function setHoveredComponent(comp) {
+            if (state.hoveredComp === comp) return;
+            const prev = state.hoveredComp;
+            state.hoveredComp = comp;
+
+            if (prev) updateComponentVisualState(prev);
+            if (comp) {
+                updateComponentVisualState(comp);
+                const cfg = STATUS_CONFIG[comp.status] || STATUS_CONFIG.NORMAL;
+                const shortName = comp.telemetry ? comp.telemetry.code : comp.name;
+                updateCursorState(true, cfg.css, `[ ${shortName} // ${comp.status} ]`);
+            } else {
+                updateCursorState(false);
+            }
+        }
+
+        function focusOnComponent(comp) {
+            state.focusedComp = comp;
+
+            // Update visual seluruh komponen (yang terpilih tajam & menyala, sisanya redup)
+            state.components.forEach(c => updateComponentVisualState(c));
+            buildSubsystemPills();
+
+            // Hitung posisi kamera ideal untuk membidik komponen tersebut (sedikit digeser ke kiri agar tidak tertutup panel kanan)
+            const box = new THREE.Box3().setFromObject(comp.group);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z) || 2.5;
+
+            const offsetDir = new THREE.Vector3(0.85, 0.42, 0.95).normalize();
+            const camDistance = Math.max(4.8, maxDim * 2.1);
+
+            state.camAnim.targetLookAt.copy(center);
+            state.camAnim.targetPos.copy(center).add(offsetDir.multiplyScalar(camDistance));
+            state.camAnim.active = true;
+
+            // Tampilkan tombol keluar fokus & buka window telemetry
+            document.getElementById('btn-exit-focus').classList.remove('hidden');
+            openTelemetryDrawer(comp);
+        }
+
+        function exitFocusMode(animateBack = true) {
+            state.focusedComp = null;
+            state.components.forEach(c => updateComponentVisualState(c));
+            buildSubsystemPills();
+
+            document.getElementById('btn-exit-focus').classList.add('hidden');
+            document.getElementById('telemetry-drawer').classList.remove('open');
+            document.getElementById('telemetry-drawer').classList.add('closed');
+
+            if (animateBack) {
+                resetCameraView();
+            }
+        }
+
+        function resetCameraView() {
+            state.camAnim.targetLookAt.copy(state.defaultTarget);
+            state.camAnim.targetPos.copy(state.defaultCamPos);
+            state.camAnim.active = true;
+        }
+
+        // =====================================================================
+        // 8. RENDER TELEMETRY WINDOW (PANEL KANAN)
+        // =====================================================================
+        function openTelemetryDrawer(comp) {
+            const data = comp.telemetry;
+            if (!data) return;
+
+            const cfg = STATUS_CONFIG[data.status] || STATUS_CONFIG.NORMAL;
+            const drawer = document.getElementById('telemetry-drawer');
+
+            document.getElementById('drawer-top-bar').style.backgroundColor = cfg.css;
+            document.getElementById('drawer-code').textContent = data.code;
+            document.getElementById('drawer-title').textContent = data.title;
+
+            const badge = document.getElementById('drawer-status-badge');
+            badge.textContent = cfg.label;
+            badge.className = `px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${cfg.badgeBg} ${cfg.badgeText} ${cfg.badgeBorder}`;
+
+            // RUL & Confidence
+            const rulEl = document.getElementById('drawer-rul');
+            rulEl.textContent = data.rul;
+            rulEl.style.color = cfg.css;
+
+            const rulBar = document.getElementById('drawer-rul-bar');
+            rulBar.style.backgroundColor = cfg.css;
+            rulBar.style.width = `${Math.min(100, Math.round((data.rul / 240) * 100))}%`;
+
+            document.getElementById('drawer-conf').textContent = data.confidence;
+            document.getElementById('drawer-sensor-count').textContent = `${data.sensors.length} Sensor Aktif`;
+
+            // Render Daftar Sensor & Mini Sparkline SVG
+            const sensorsContainer = document.getElementById('drawer-sensors-list');
+            sensorsContainer.innerHTML = '';
+
+            data.sensors.forEach((s) => {
+                const sparkSVG = buildSparklineSVG(s.trend, cfg.css);
+                const card = document.createElement('div');
+                card.className = 'bg-slate-950/75 border border-slate-800/90 rounded-xl p-2.5 flex items-center justify-between gap-2';
+                card.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 font-mono text-[10px] font-bold">${s.id}</span>
+                            <span class="text-[11px] text-slate-300 truncate">${s.name}</span>
+                        </div>
+                        <div class="flex items-baseline gap-1 mt-1.5 font-mono">
+                            <span class="text-sm font-bold text-white">${s.value}</span>
+                            <span class="text-[10px] text-slate-400">${s.unit}</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col items-end shrink-0">
+                        ${sparkSVG}
+                        <span class="text-[9px] font-mono text-slate-500 mt-1">LOAD ${s.pct}%</span>
+                    </div>
+                `;
+                sensorsContainer.appendChild(card);
+            });
+
+            document.getElementById('drawer-desc').textContent = data.desc;
+            document.getElementById('drawer-action').textContent = data.action;
+
+            drawer.classList.remove('closed');
+            drawer.classList.add('open');
+        }
+
+        function buildSparklineSVG(points, strokeColor) {
+            const w = 68;
+            const h = 24;
+            const min = Math.min(...points) - 5;
+            const max = Math.max(...points) + 5;
+            const range = max - min || 1;
+
+            const coords = points.map((val, idx) => {
+                const x = (idx / (points.length - 1)) * w;
+                const y = h - ((val - min) / range) * h;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+
+            return `
+                <svg width="${w}" height="${h}" class="overflow-visible">
+                    <polyline fill="none" stroke="${strokeColor}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="${coords}" />
+                </svg>
+            `;
+        }
+
+        // =====================================================================
+        // 9. LANDO NORRIS STYLE MAGNETIC RETICLE CURSOR
+        // =====================================================================
+        const cursorState = {
+            mouseX: window.innerWidth / 2,
+            mouseY: window.innerHeight / 2,
+            ringX: window.innerWidth / 2,
+            ringY: window.innerHeight / 2,
+            labelX: window.innerWidth / 2,
+            labelY: window.innerHeight / 2
+        };
+
+        function initMagneticCursor() {
+            const dot = document.getElementById('custom-cursor-dot');
+            const ring = document.getElementById('custom-cursor-ring');
+            const label = document.getElementById('custom-cursor-label');
+
+            window.addEventListener('pointermove', (e) => {
+                cursorState.mouseX = e.clientX;
+                cursorState.mouseY = e.clientY;
+                dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -50%)`;
+
+                // Deteksi hover pada tombol UI HTML
+                const targetBtn = e.target.closest('button, select, input[type="range"]');
+                if (targetBtn && !state.hoveredComp) {
+                    ring.classList.add('is-hovering');
+                    ring.style.borderColor = '#38bdf8';
+                    ring.style.color = '#38bdf8';
+                } else if (!state.hoveredComp) {
+                    ring.classList.remove('is-hovering');
+                    ring.style.borderColor = 'rgba(255, 255, 255, 0.45)';
+                    ring.style.color = '#ffffff';
+                }
+            });
+
+            function updateCursorLoop() {
+                // Spring lerp physics ala Lando Norris
+                cursorState.ringX += (cursorState.mouseX - cursorState.ringX) * 0.16;
+                cursorState.ringY += (cursorState.mouseY - cursorState.ringY) * 0.16;
+
+                cursorState.labelX += (cursorState.mouseX - cursorState.labelX) * 0.22;
+                cursorState.labelY += (cursorState.mouseY - cursorState.labelY) * 0.22;
+
+                ring.style.transform = `translate(${cursorState.ringX}px, ${cursorState.ringY}px) translate(-50%, -50%)`;
+                label.style.transform = `translate(${cursorState.labelX + 36}px, ${cursorState.labelY}px) translateY(-50%)`;
+
+                requestAnimationFrame(updateCursorLoop);
+            }
+            updateCursorLoop();
+        }
+
+        function updateCursorState(isHovering3D, colorHex = '#38bdf8', text = '') {
+            const dot = document.getElementById('custom-cursor-dot');
+            const ring = document.getElementById('custom-cursor-ring');
+            const label = document.getElementById('custom-cursor-label');
+
+            if (isHovering3D) {
+                ring.classList.add('is-hovering');
+                ring.style.borderColor = colorHex;
+                ring.style.color = colorHex;
+                dot.style.backgroundColor = colorHex;
+
+                label.textContent = text;
+                label.style.borderColor = colorHex;
+                label.style.color = colorHex;
+                label.classList.add('visible');
+            } else {
+                ring.classList.remove('is-hovering');
+                ring.style.borderColor = 'rgba(255, 255, 255, 0.45)';
+                ring.style.color = '#ffffff';
+                dot.style.backgroundColor = '#ffffff';
+                label.classList.remove('visible');
+            }
+        }
+
+        // =====================================================================
+        // 10. ANIMATION LOOP & DUAL-PASS SURROUNDING BLUR RENDERER
+        // =====================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotasi turbin & bilah kipas secara realistis
+            state.rotatingParts.forEach(part => {
+                part.obj.rotation.z += part.speed;
+            });
+
+            // Smooth Camera Tweening menuju komponen fokus
+            if (state.camAnim.active) {
+                state.camera.position.lerp(state.camAnim.targetPos, 0.08);
+                state.controls.target.lerp(state.camAnim.targetLookAt, 0.08);
+
+                if (
+                    state.camera.position.distanceTo(state.camAnim.targetPos) < 0.03 &&
+                    state.controls.target.distanceTo(state.camAnim.targetLookAt) < 0.03
+                ) {
+                    state.camAnim.active = false;
+                }
+            }
+
+            state.controls.update();
+
+            // RENDERING PIPELINE:
+            if (state.focusedComp) {
+                // PASS 1: Render seluruh scene (dengan komponen non-fokus yang redup) melalui Gaussian Blur Composer
+                state.renderer.clear();
+                state.composer.render();
+
+                // PASS 2: Bersihkan hanya Depth Buffer, lalu render ulang HANYA komponen yang dipilih agar tajam 100%!
+                state.renderer.clearDepth();
+
+                // Sembunyikan sementara komponen lain & grid untuk pass tajam
+                const prevStates = [];
+                state.scene.children.forEach(child => {
+                    if (child !== state.engineGroup && !child.isLight) {
+                        prevStates.push({ obj: child, vis: child.visible });
+                        child.visible = false;
+                    }
+                });
+                state.components.forEach(comp => {
+                    if (comp !== state.focusedComp) {
+                        prevStates.push({ obj: comp.group, vis: comp.group.visible });
+                        comp.group.visible = false;
+                    }
+                });
+
+                state.renderer.render(state.scene, state.camera);
+
+                // Kembalikan visibilitas semula
+                prevStates.forEach(item => { item.obj.visible = item.vis; });
+            } else {
+                // Normal Crisp Render
+                state.renderer.clear();
+                state.renderer.render(state.scene, state.camera);
+            }
+        }
+
+        // =====================================================================
+        // 11. EVENT LISTENERS KONTROL UI
+        // =====================================================================
+        function bindUIEvents() {
+            // Preset Siklus C-MAPSS
+            document.getElementById('cycle-preset').addEventListener('change', (e) => {
+                applySimulationPreset(e.target.value);
+            });
+
+            // Exploded View Sync (Desktop & Mobile)
+            const handleExplode = (val) => {
+                const pct = parseInt(val, 10);
+                state.explodeFactor = pct / 100;
+                document.getElementById('slider-explode').value = pct;
+                document.getElementById('slider-explode-mobile').value = pct;
+                document.getElementById('explode-val').textContent = `${pct}%`;
+                document.getElementById('explode-val-mobile').textContent = `${pct}%`;
+
+                state.components.forEach(comp => {
+                    comp.group.position.copy(comp.basePos).addScaledVector(comp.explodeDir, state.explodeFactor);
+                });
+            };
+
+            document.getElementById('slider-explode').addEventListener('input', (e) => handleExplode(e.target.value));
+            document.getElementById('slider-explode-mobile').addEventListener('input', (e) => handleExplode(e.target.value));
+
+            // Filter Cepat Berdasarkan Status (KRITIS / WASPADA / NORMAL)
+            document.querySelectorAll('.status-filter-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const targetStatus = btn.dataset.filterStatus;
+                    const match = state.components.find(c => c.status === targetStatus);
+                    if (match) {
+                        focusOnComponent(match);
+                    } else {
+                        showToast(`Tidak ada subsistem berstatus ${targetStatus} pada siklus ini.`, 'info');
+                    }
+                });
+            });
+
+            // Tombol Keluar Fokus & Tutup Drawer
+            document.getElementById('btn-exit-focus').addEventListener('click', () => exitFocusMode(true));
+            document.getElementById('btn-close-drawer').addEventListener('click', () => exitFocusMode(true));
+
+            // Tombol ESC Keyboard
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && state.focusedComp) {
+                    exitFocusMode(true);
+                }
+            });
+
+            // Part Berikutnya di dalam Drawer
+            document.getElementById('btn-drawer-next').addEventListener('click', () => {
+                if (!state.focusedComp || state.components.length === 0) return;
+                const idx = state.components.indexOf(state.focusedComp);
+                const nextComp = state.components[(idx + 1) % state.components.length];
+                focusOnComponent(nextComp);
+            });
+
+            // Upload .glTF / .GLB
+            const fileInput = document.getElementById('file-input');
+            document.getElementById('btn-upload').addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => {
+                handleCustomGLTF(e.target.files);
+                fileInput.value = '';
+            });
+
+            // Drag & Drop File
+            const dropOverlay = document.getElementById('drop-overlay');
+            let dragCounter = 0;
+            window.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                dragCounter++;
+                dropOverlay.classList.remove('hidden');
+            });
+            window.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                dragCounter--;
+                if (dragCounter <= 0) {
+                    dragCounter = 0;
+                    dropOverlay.classList.add('hidden');
+                }
+            });
+            window.addEventListener('dragover', (e) => e.preventDefault());
+            window.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dragCounter = 0;
+                dropOverlay.classList.add('hidden');
+                if (e.dataTransfer?.files?.length) {
+                    handleCustomGLTF(e.dataTransfer.files);
+                }
+            });
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'border-sky-400/50 text-sky-200',
+                success: 'border-emerald-400/50 text-emerald-200',
+                error: 'border-red-400/50 text-red-200'
+            };
+            toast.className = `px-4 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border ${colors[type] || colors.info} text-xs font-mono shadow-2xl transition-all duration-300`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        // =====================================================================
+        // STARTUP
+        // =====================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initThree();
+            initMagneticCursor();
+            buildTurbofanEngine();
+            bindUIEvents();
+            animate();
+        });
+    </script>
+</body>
+</html>

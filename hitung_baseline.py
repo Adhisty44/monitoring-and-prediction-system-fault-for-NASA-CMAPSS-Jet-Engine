@@ -1,7 +1,8 @@
 import json
 import pandas as pd
+from training.preprocessing import SENSOR_YANG_DIPAKAI
 
-F = ["s2","s3","s4","s7","s8","s9","s11","s12","s13","s14","s15","s17","s20","s21"]
+F = SENSOR_YANG_DIPAKAI
 cols = ["unit","cycle","op1","op2","op3"] + [f"s{i}" for i in range(1, 22)]
 
 df = pd.read_csv("dataset/train_FD001.txt", sep=r"\s+", header=None, names=cols)

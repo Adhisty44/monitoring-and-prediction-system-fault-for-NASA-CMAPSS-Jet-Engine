@@ -12,6 +12,9 @@ ARTIFACT_DIR = ("artifacts/")
 RANDOM_STATE = 42
 
 
+#butuh y_rul dan y biasa
+
+
 class BaseTrainer(ABC):
     def __init__(self, preprocessor=None, artifact_dir=ARTIFACT_DIR):
         self._preprocessor = preprocessor or TurbofanPreprocessor()
@@ -22,12 +25,50 @@ class BaseTrainer(ABC):
     def name(self) -> str:
         """Nama pendek model, dipakai untuk nama file (mis. 'svm')."""
 
+    @property
+    @abstractmethod
+    def model_path(self) -> Path:
+        """Path ke file model yang akan disimpan."""
+
+    @property
+    @abstractmethod
+    def scaler_path(self) -> Path:
+        """tujuan path ke file scaler yang akan disimpan."""
+
+    def build_scaler(self) -> StandardScaler:
+        return StandardScaler()
+
+
+    @property
+    @abstractmethod
+    def ambil_target(self):
+        """Fungsi untuk mengambil target class."""
+
+
     @abstractmethod
     def build_model(self):
-        """Mengembalikan model sklearn baru (belum di-fit)."""
+        """Membuat model baru (belum fit)."""
 
-    def build_scaler(self):
-        return StandardScaler()
+    def _simpan_artifact(self, obj, path: Path):
+        path.parent.mkdir(exist_ok=True)
+        joblib.dump(obj, path)
+        
+    def run(self) -> None:
+        """"menjalankan training model"""
+        data = self._preprocessor.prepare()
+        y_target = self.ambil_target(data)
+
+        scaler = self.build_scaler()
+        X_scaled = scaler.fit_transform(data.X)
+
+        model = self.build_model()
+        model.fit(X_scaled, y_target)
+
+
+        self._simpan_artifact(model, self.model_path)
+        self._simpan_artifact(scaler, self.scaler_path)
+
+class ClassificationTrainer(BaseTrainer) :
 
     @property
     def model_path(self) -> Path:
@@ -35,19 +76,22 @@ class BaseTrainer(ABC):
 
     @property
     def scaler_path(self) -> Path:
-        return self._artifact_dir / "scaler.joblib"
+        return self._artifact_dir / f"{self.name}_scaler.joblib"
+    
 
-    def run(self) -> None:
-        data = self._preprocessor.prepare()
+    def ambil_target(self, dataset) :
+        return dataset.y
 
-        scaler = self.build_scaler()
-        X_scaled = scaler.fit_transform(data.X)
+class RegressionExperiment(BaseTrainer) :
 
-        model = self.build_model()
-        model.fit(X_scaled, data.y)
+    @property
+    def model_path(self) -> Path:
+        return self._artifact_dir / f"{self.name}_rul.joblib"
+    
+    @property
+    def scaler_path(self) -> Path:
+        return self._artifact_dir / f"{self.name}_rul_scaler.joblib"
 
-        self._artifact_dir.mkdir(parents=True, exist_ok=True)
-        joblib.dump(model, self.model_path)
-        joblib.dump(scaler, self.scaler_path)
+    def ambil_target(self, dataset) :
+        return dataset.y_rul
 
-        print(f"Model {self.name} disimpan di {self.model_path}")
